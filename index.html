@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regex X-Ray — Visual Regex Debugger, SVG Railroad Diagrammer &amp; ReDoS Auditor</title>
+  <meta name="description" content="Interactive visual regular expression debugger with live SVG railroad diagrams, plain-English AST explainer, ReDoS backtracking auditor, replace preview, and multi-language code export. 100% client-side." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F172A'/%3E%3Cpath d='M10 32h44' stroke='%232DD4BF' stroke-width='4'/%3E%3Crect x='20' y='20' width='24' height='24' rx='6' fill='%230D262B' stroke='%23FBBF24' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="workbench">
+    <!-- Top Header -->
+    <header class="wb-header">
+      <div class="brand-wrap">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <line x1="2" y1="14" x2="26" y2="14" stroke="#2DD4BF" stroke-width="2.2" />
+            <circle cx="4" cy="14" r="2.5" fill="#2DD4BF" />
+            <circle cx="24" cy="14" r="2.5" fill="#2DD4BF" />
+            <rect x="8.5" y="7" width="11" height="14" rx="4" fill="#0F172A" stroke="#FBBF24" stroke-width="2" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-row">
+            <h1>regex-xray</h1>
+            <span class="spec-badge">AST · SVG · ReDoS</span>
+          </div>
+          <p class="brand-sub">Visual regex debugger, railroad diagrammer &amp; backtracking security auditor</p>
+        </div>
+      </div>
+
+      <div class="header-tools">
+        <button type="button" class="tool-btn" id="copyPatternBtn" title="Copy /pattern/flags">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="10" rx="2" />
+            <path d="M5 13H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1" />
+          </svg>
+          <span>Copy Regex</span>
+        </button>
+
+        <button type="button" class="tool-btn" id="themeToggleBtn" title="Toggle Dark Navy / Drafting Light">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="4" />
+            <path d="M10 2v2M10 16v2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M2 10h2M16 10h2M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4" />
+          </svg>
+          <span id="themeLabel">Light</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Curated Recipes Bar -->
+    <section class="recipes-strip" aria-label="Curated regex recipes">
+      <span class="strip-label">RECIPES</span>
+      <div class="recipes-scroll" id="recipesBar"></div>
+    </section>
+
+    <!-- Monospace Pattern Bar -->
+    <section class="pattern-panel" aria-label="Regular expression editor">
+      <div class="pattern-bar" id="patternBar">
+        <span class="slash-delim" aria-hidden="true">/</span>
+        <input
+          type="text"
+          id="patternInput"
+          class="pattern-input"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          aria-label="Regular expression pattern"
+          placeholder="Enter a regular expression..."
+        />
+        <span class="slash-delim" aria-hidden="true">/</span>
+
+        <div class="flags-group" role="group" aria-label="Regular expression flags">
+          <button type="button" class="flag-btn active" data-flag="g" title="g — Global: find all matches rather than stopping after the first">g</button>
+          <button type="button" class="flag-btn" data-flag="i" title="i — Ignore Case: case-insensitive matching">i</button>
+          <button type="button" class="flag-btn active" data-flag="m" title="m — Multiline: ^ and $ match start/end of each line">m</button>
+          <button type="button" class="flag-btn" data-flag="s" title="s — DotAll: dot (.) also matches newline characters">s</button>
+          <button type="button" class="flag-btn" data-flag="u" title="u — Unicode: enable full Unicode code point matching">u</button>
+        </div>
+      </div>
+
+      <div class="pattern-meta-row">
+        <div class="meta-pills">
+          <span class="meta-pill" id="matchCountPill">0 matches</span>
+          <span class="meta-pill subtle" id="execTimePill">0.00 ms</span>
+          <span class="meta-pill subtle" id="groupCountPill">0 groups</span>
+        </div>
+
+        <button type="button" class="redos-pill safe" id="redosBadgeBtn" title="View ReDoS Security Audit">
+          <span class="redos-dot" aria-hidden="true"></span>
+          <span id="redosBadgeText">SAFE · Linear O(n)</span>
+        </button>
+      </div>
+
+      <div class="error-banner" id="syntaxErrorBanner" hidden role="alert"></div>
+    </section>
+
+    <!-- SVG Railroad Flow Diagram -->
+    <section class="card railroad-card" aria-label="SVG Railroad Diagram">
+      <div class="card-header">
+        <div class="card-title-group">
+          <h2 class="card-title">RAILROAD DIAGRAM</h2>
+          <span class="card-sub" id="diagramMeta">Interactive AST schematic</span>
+        </div>
+        <div class="diagram-controls">
+          <div class="zoom-group" role="group" aria-label="Diagram zoom controls">
+            <button type="button" class="tool-btn sm" id="zoomOutBtn" title="Zoom out">−</button>
+            <button type="button" class="tool-btn sm mono" id="zoomResetBtn" title="Reset zoom">100%</button>
+            <button type="button" class="tool-btn sm" id="zoomInBtn" title="Zoom in">+</button>
+          </div>
+          <button type="button" class="tool-btn sm accent" id="downloadSvgBtn">
+            <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 3v10M6 9l4 4 4-4M4 16h12" />
+            </svg>
+            <span>Download SVG</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="railroad-viewport" id="railroadViewport">
+        <div class="railroad-stage" id="railroadStage"></div>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Workbench -->
+    <main class="wb-grid">
+      <!-- Left: Test String & Interactive Match Highlighter -->
+      <section class="card test-card" aria-label="Live Test String Workbench">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2 class="card-title">TEST STRING</h2>
+            <span class="card-sub">Edit below · hover highlighted matches for capture groups</span>
+          </div>
+          <button type="button" class="tool-btn sm" id="clearTestBtn">Clear</button>
+        </div>
+
+        <textarea
+          id="testStringInput"
+          class="test-textarea"
+          rows="7"
+          spellcheck="false"
+          aria-label="Test string input"
+          placeholder="Paste sample text to match against..."
+        ></textarea>
+
+        <div class="highlight-section">
+          <div class="sub-header">
+            <span class="sub-label">LIVE MATCH HIGHLIGHTER</span>
+            <span class="sub-hint">Hover any match pill to inspect groups</span>
+          </div>
+          <div class="highlight-surface" id="highlightSurface" tabindex="0"></div>
+        </div>
+      </section>
+
+      <!-- Right: 5-Tab Analysis Suite -->
+      <section class="card inspector-card" aria-label="Regex Analysis Inspector">
+        <div class="tabs-bar" role="tablist" aria-label="Inspector tabs">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="matches">Matches</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="explainer">Explainer</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="redos">ReDoS Audit</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="replace">Replace</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="code">Code Export</button>
+        </div>
+
+        <!-- Tab 1: Matches & Capture Groups -->
+        <div class="tab-pane active" id="tab-matches" role="tabpanel">
+          <div id="matchesContent"></div>
+        </div>
+
+        <!-- Tab 2: Plain-English AST Explainer -->
+        <div class="tab-pane" id="tab-explainer" role="tabpanel" hidden>
+          <div id="explainerContent"></div>
+        </div>
+
+        <!-- Tab 3: ReDoS Security Auditor -->
+        <div class="tab-pane" id="tab-redos" role="tabpanel" hidden>
+          <div id="redosContent"></div>
+        </div>
+
+        <!-- Tab 4: Live Replace Mode -->
+        <div class="tab-pane" id="tab-replace" role="tabpanel" hidden>
+          <div class="replace-bar">
+            <label for="replaceInput" class="sub-label">SUBSTITUTION TEMPLATE ($1, $&lt;name&gt;, $&amp;)</label>
+            <div class="replace-input-row">
+              <input
+                type="text"
+                id="replaceInput"
+                class="mono-input"
+                spellcheck="false"
+                placeholder="e.g. v$<major>.$<minor>.$<patch>"
+              />
+              <button type="button" class="tool-btn sm" id="copyReplaceBtn">Copy</button>
+            </div>
+          </div>
+          <pre class="replace-output" id="replaceOutput"></pre>
+        </div>
+
+        <!-- Tab 5: Multi-Language Code Export -->
+        <div class="tab-pane" id="tab-code" role="tabpanel" hidden>
+          <div class="code-lang-bar">
+            <div class="lang-pills" role="group" aria-label="Target language">
+              <button type="button" class="lang-btn active" data-lang="js">JavaScript</button>
+              <button type="button" class="lang-btn" data-lang="py">Python</button>
+              <button type="button" class="lang-btn" data-lang="go">Go</button>
+              <button type="button" class="lang-btn" data-lang="rs">Rust</button>
+            </div>
+            <button type="button" class="tool-btn sm" id="copyCodeBtn">Copy Snippet</button>
+          </div>
+          <pre class="code-output"><code id="codeOutput"></code></pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Hover Tooltip for Highlighted Matches -->
+    <div class="match-tooltip" id="matchTooltip" hidden role="tooltip"></div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="./regex-parser.js"></script>
+  <script src="./railroad.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
